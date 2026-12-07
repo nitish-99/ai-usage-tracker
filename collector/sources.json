@@ -1,0 +1,10 @@
+[
+  {
+    "name": "Example future tool",
+    "enabled": false,
+    "command": "/path/to/script-that-prints-usage",
+    "args": [],
+    "format": "rows",
+    "note": "format 'rows' = stdout JSON {\"rows\":[{\"date\":\"2026-12-07\",\"provider\":\"Grok API\",\"total\":12345,\"input\":10000,\"output\":2345,\"cost\":0.12}]}; format 'ccusage' = any ccusage-style daily --json export"
+  }
+]

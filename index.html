@@ -1,0 +1,66 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>AI usage tracker</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
+<style>
+:root{--bg:#0d1117;--card:#161b22;--line:#30363d;--ink:#e6edf3;--mute:#8b949e;--acc:#58a6ff;--warn:#d29922;--bad:#f85149;--ok:#3fb950}
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+main{max-width:1100px;margin:auto;padding:20px 16px 48px}h1{font-size:22px;margin:0}h2{font-size:15px;margin:28px 0 10px;color:var(--mute);text-transform:uppercase;letter-spacing:.06em}
+.top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}.sub{color:var(--mute);font-size:13px}
+.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;border:1px solid var(--line)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}.k{font-size:24px;font-weight:650}.kl{color:var(--mute);font-size:12px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}th{color:var(--mute);font-weight:500;font-size:12px}.sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:7px}
+.scroll{overflow-x:auto}.bar{height:8px;background:#21262d;border-radius:5px;overflow:hidden;margin-top:6px}.bar i{display:block;height:100%}
+.limits{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}.w{margin-top:10px;font-size:13px}.w .row{display:flex;justify-content:space-between}
+svg text{fill:var(--mute);font-size:10px}.seg{display:flex;gap:6px;margin-top:8px}.seg button{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:4px 10px;cursor:pointer}
+.seg button.on{border-color:var(--acc);color:var(--acc)}.empty{color:var(--mute);padding:10px 0}
+</style></head><body><main>
+<div class="top"><div><h1>⚡ AI usage tracker</h1><div class="sub" id="upd">Loading…</div></div>
+<div class="seg" id="range"><button data-d="1">Today</button><button data-d="7" class="on">7 days</button><button data-d="30">30 days</button></div></div>
+<div class="kpis" id="kpis"></div>
+<h2>Daily tokens</h2><div class="card scroll"><svg id="chart" width="100%" height="200"></svg><div id="legend" class="sub"></div></div>
+<h2>By tool</h2><div class="card scroll"><table id="tbl"></table></div>
+<h2>Plan limits</h2><div class="limits" id="limits"></div>
+<h2>Sources</h2><div class="card scroll"><table id="src"></table></div>
+<p class="sub">Collectors publish every 5 minutes; this page re-reads every minute (GitHub may cache for up to 5 minutes). A machine turns amber after 20 minutes without news.</p>
+</main><script>
+const DATA='https://raw.githubusercontent.com/nitish-99/ai-usage-tracker/data/';
+const C=['#58a6ff','#3fb950','#d29922','#f778ba','#a371f7','#ff7b72','#79c0ff','#56d364','#e3b341','#ffa657','#bc8cff','#8b949e'];
+let D=null,days=7;const fmt=n=>n>=1e9?(n/1e9).toFixed(2)+'B':n>=1e6?(n/1e6).toFixed(1)+'M':n>=1e3?(n/1e3).toFixed(1)+'k':String(Math.round(n||0));
+const money=n=>n==null?'–':'$'+n.toFixed(2);const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Australia/Sydney'});
+const ago=t=>{const m=(Date.now()-Date.parse(t))/6e4;return !isFinite(m)?'never':m<1?'just now':m<60?Math.round(m)+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' d ago'};
+function dayList(n){const out=[],t=new Date(today()+'T12:00:00');for(let i=n-1;i>=0;i--){const d=new Date(t);d.setDate(t.getDate()-i);out.push(d.toISOString().slice(0,10))}return out}
+function render(){if(!D)return;const rows=D.rows,win=new Set(dayList(days));
+ const prov=[...new Set(rows.map(r=>r.provider))].sort();const col=p=>C[prov.indexOf(p)%C.length];
+ const agg={};for(const r of rows){if(!win.has(r.date))continue;const a=agg[r.provider]||={total:0,input:0,output:0,cache:0,cost:null,today:0};
+  a.total+=r.total||0;a.input+=r.input||0;a.output+=r.output||0;a.cache+=(r.read||0)+(r.write||0);if(r.cost!=null)a.cost=(a.cost||0)+r.cost}
+ for(const r of rows)if(r.date===today()&&agg[r.provider])agg[r.provider].today+=r.total||0;
+ const tot=Object.values(agg).reduce((s,a)=>s+a.total,0),cost=Object.values(agg).reduce((s,a)=>s+(a.cost||0),0);
+ const tdy=rows.filter(r=>r.date===today()).reduce((s,r)=>s+(r.total||0),0);
+ document.getElementById('kpis').innerHTML=[['Today',fmt(tdy)],[days===1?'Today':'Last '+days+' days',fmt(tot)],['API-equivalent cost',money(cost)],['Tools tracked',prov.length]]
+  .map(([l,v])=>'<div class="card"><div class="kl">'+l+'</div><div class="k">'+v+'</div></div>').join('');
+ const ps=Object.entries(agg).sort((a,b)=>b[1].total-a[1].total);
+ document.getElementById('tbl').innerHTML='<tr><th>Tool</th><th>Today</th><th>Period</th><th>Input</th><th>Output</th><th>Cache</th><th>Cost</th></tr>'+
+  (ps.length?ps.map(([p,a])=>'<tr><td><span class="sw" style="background:'+col(p)+'"></span>'+esc(p)+'</td><td>'+fmt(a.today)+'</td><td>'+fmt(a.total)+'</td><td>'+fmt(a.input)+'</td><td>'+fmt(a.output)+'</td><td>'+fmt(a.cache)+'</td><td>'+money(a.cost)+'</td></tr>').join(''):'<tr><td class="empty" colspan="7">No readings yet</td></tr>');
+ const svg=document.getElementById('chart'),W=svg.clientWidth||700,H=200,pad=34,dl=dayList(Math.max(days,7)),bw=(W-pad)/dl.length;
+ const per=dl.map(d=>prov.map(p=>rows.filter(r=>r.date===d&&r.provider===p).reduce((s,r)=>s+(r.total||0),0)));const mx=Math.max(1,...per.map(x=>x.reduce((a,b)=>a+b,0)));
+ let g='<line x1="'+pad+'" x2="'+W+'" y1="'+(H-20)+'" y2="'+(H-20)+'" stroke="#30363d"/><text x="0" y="12">'+fmt(mx)+'</text>';
+ dl.forEach((d,i)=>{let y=H-20;per[i].forEach((v,j)=>{if(!v)return;const h=v/mx*(H-34);y-=h;g+='<rect x="'+(pad+i*bw+1)+'" y="'+y+'" width="'+Math.max(1,bw-2)+'" height="'+h+'" fill="'+C[j%C.length]+'"><title>'+esc(prov[j])+' '+d+': '+fmt(v)+'</title></rect>'});
+  if(dl.length<=10||i%Math.ceil(dl.length/8)===0)g+='<text x="'+(pad+i*bw+2)+'" y="'+(H-6)+'">'+d.slice(5)+'</text>'});svg.innerHTML=g;
+ document.getElementById('legend').innerHTML=prov.map(p=>'<span style="margin-right:12px"><span class="sw" style="background:'+col(p)+'"></span>'+esc(p)+'</span>').join('');
+ const L=D.accounts;document.getElementById('limits').innerHTML=L.length?L.map(a=>'<div class="card"><b>'+esc(a.provider)+'</b> <span class="sub">'+esc(a.label)+'</span>'+
+  (a.windows||[]).map(w=>{const c=w.percent>=90?'var(--bad)':w.percent>=70?'var(--warn)':'var(--ok)';return '<div class="w"><div class="row"><span>'+esc(w.label)+'</span><span>'+Math.round(w.percent)+'%</span></div><div class="bar"><i style="width:'+w.percent+'%;background:'+c+'"></i></div>'+(w.reset?'<div class="sub">resets '+new Date(w.reset).toLocaleString('en-AU',{weekday:'short',hour:'numeric',minute:'2-digit'})+'</div>':'')+'</div>'}).join('')+'</div>').join('')
+  :'<div class="card empty">No plan-limit readings yet. They come from CodexBar on the Mac (Claude, Codex, Gemini, Grok, Muse…).</div>';
+ document.getElementById('src').innerHTML='<tr><th>Machine</th><th>Feeds</th><th>Last update</th></tr>'+D.sources.map(s=>{const st=(Date.now()-Date.parse(s.generatedAt))>20*6e4;
+  return '<tr><td>'+esc(s.label)+'</td><td style="text-align:left;white-space:normal">'+Object.entries(s.feeds||{}).map(([k,v])=>esc(k)+': '+esc(v)).join(' · ')+'</td><td><span class="pill" style="color:'+(st?'var(--warn)':'var(--ok)')+'">'+ago(s.generatedAt)+'</span></td></tr>'}).join('');
+ const newest=D.sources.map(s=>s.generatedAt).sort().pop();
+ document.getElementById('upd').textContent='Updated '+ago(newest)+' · Sydney dates · '+D.sources.length+' machine(s)'}
+async function load(){try{const t='?t='+Math.floor(Date.now()/6e4);const idx=await (await fetch(DATA+'index.json'+t,{cache:'no-store'})).json();
+ const ms=await Promise.all(idx.machines.map(f=>fetch(DATA+'machines/'+f+t,{cache:'no-store'}).then(r=>r.json()).catch(()=>null)));
+ D={rows:[],accounts:[],sources:[]};for(const m of ms.filter(Boolean)){D.rows.push(...(m.rows||[]));D.accounts.push(...(m.accounts||[]));D.sources.push({label:m.label,generatedAt:m.generatedAt,feeds:m.feeds})}
+ render()}catch(e){document.getElementById('upd').textContent='Waiting for the first reading from the Mac…'}}
+document.getElementById('range').onclick=e=>{const b=e.target.closest('button');if(!b)return;days=+b.dataset.d;[...e.currentTarget.children].forEach(x=>x.classList.toggle('on',x===b));render()};
+addEventListener('resize',render);load();setInterval(load,60000);
+</script></body></html>
