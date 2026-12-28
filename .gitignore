@@ -1,2 +1,21 @@
 node_modules/
 .DS_Store
+
+# >>> dev-backup (keeps secrets and bulky build output off GitHub)
+node_modules/
+.next/
+__pycache__/
+.DS_Store
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+master.key
+*.sqlite
+*.sqlite-*
+*.db
+*.log
+.venv/
+venv/
+# <<< dev-backup
